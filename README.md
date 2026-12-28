@@ -20,6 +20,23 @@ You can start editing the page by modifying `app/page.js`. The page auto-updates
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Gerçek zamanlı paylaşım odaları
+
+Odaların cihazlar arasında çalışması için bir Supabase projesi gerekir:
+
+1. [Supabase](https://supabase.com) üzerinde bir proje oluşturun.
+2. Proje ayarlarından Project URL ve `anon`/publishable API key değerlerini alın.
+3. Proje kökünde `.env.local` dosyası oluşturup şu değişkenleri ekleyin:
+
+   ```env
+   NEXT_PUBLIC_SUPABASE_URL=Supabase_Project_URL
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=Supabase_anon_or_publishable_key
+   ```
+
+4. Geliştirme sunucusunu yeniden başlatın. İnternetten kullanım için aynı değişkenleri Vercel projesinin Environment Variables bölümüne ekleyip yeniden deploy edin.
+
+Uygulama Supabase Realtime Broadcast kullanır; oda içeriği kalıcı veritabanına kaydedilmez. Paylaşan kişinin tarayıcısı açık ve çevrimiçi olmalıdır. Oda kodu bilen herkes odaya katılabildiğinden hassas kod veya sır paylaşmayın.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

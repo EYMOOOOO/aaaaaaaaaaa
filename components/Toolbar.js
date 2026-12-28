@@ -3,61 +3,29 @@ import { DILLER } from "../lib/diller";
 import { useState } from "react";
 
 export default function Toolbar({
-    kod,
     seciliDilId,
     paylasimKodu,
-    onPaylasimKoduDegistir,
+    odaMesaji,
+    onKodaKatil,
     onDilDegistir,
     onKodDegistir,
 }) {
     const [girilenKod, setGirilenKod] = useState("");
-    const [kodMesaji, setKodMesaji] = useState("");
-
-    function rastgeleKodOlustur() {
-        const harfler = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-        let kod = "";
-
-        if (typeof crypto !== "undefined" && crypto.getRandomValues) {
-            const rastgeleSayilar = new Uint32Array(6);
-            crypto.getRandomValues(rastgeleSayilar);
-            for (const sayi of rastgeleSayilar) {
-                kod += harfler[sayi % harfler.length];
-            }
-        } else {
-            for (let i = 0; i < 6; i += 1) {
-                kod += harfler[Math.floor(Math.random() * harfler.length)];
-            }
-        }
-
-        return kod;
-    }
 
     async function kodukopyala(){
-        const yeniKod = rastgeleKodOlustur();
-        onPaylasimKoduDegistir(yeniKod);
-        setKodMesaji("");
-
         try {
-            await navigator.clipboard.writeText(kod);
+            const kod = document.getElementById("code-editor")?.value;
+            await navigator.clipboard.writeText(kod ?? "");
             alert("Kod başarıyla kopyalandı!");
         } catch (error) {
             console.error("Kopyalama başarısız oldu:", error);
-            setKodMesaji("Kod oluşturuldu ancak panoya kopyalanamadı.");
+            alert("Kod panoya kopyalanamadı.");
         }
 
     }
 
     function kodaKatil() {
-        if (!paylasimKodu) {
-            setKodMesaji("Önce Kopyala butonuna basarak bir kod oluştur.");
-            return;
-        }
-
-        if (girilenKod.trim().toUpperCase() === paylasimKodu) {
-            setKodMesaji("Kod doğru! Koda katılındı.");
-        } else {
-            setKodMesaji("Kod eşleşmedi. Tekrar deneyin.");
-        }
+        onKodaKatil(girilenKod);
     }
 
     function kodutemizle(){
@@ -89,7 +57,7 @@ export default function Toolbar({
                 </select>
             </div>
             <div className="toolbar-right">
-                <button className="tool-button" onClick={kodukopyala}>
+                <button type="button" className="tool-button" onClick={kodukopyala}>
                     Kopyala
                 </button>
                 <button type="button" className="tool-button" onClick={kodutemizle}>
@@ -119,7 +87,7 @@ export default function Toolbar({
                         Katıl
                     </button>
                 </div>
-                {kodMesaji && <div className="code-message">{kodMesaji}</div>}
+                {odaMesaji && <div className="code-message" role="status">{odaMesaji}</div>}
             </div>
         </div>
     )
