@@ -11,15 +11,276 @@ export default function Home() {
   const [kod, setKod] = useState(BASLANGIC_KODU);
   const [dilId, setDilId] = useState("javascript");
   const [paylasimKodu, setPaylasimKodu] = useState("");
+  const [girilenOdaKodu, setGirilenOdaKodu] = useState("");
   const [odaRolu, setOdaRolu] = useState("");
   const [odaMesaji, setOdaMesaji] = useState("");
+  const [kullanici, setKullanici] = useState(null);
+  const [sinirsizKullanici, setSinirsizKullanici] = useState(false);
+  const [cekmeceAcik, setCekmeceAcik] = useState(false);
+  const [kayitlar, setKayitlar] = useState([]);
+  const [cekmeceMesaji, setCekmeceMesaji] = useState("");
   const kanalRef = useRef(null);
   const durumRef = useRef({ kod, dilId });
   const seciliDil = dilBul(dilId);
 
+  const googleKullaniciMi = kullanici
+    && (kullanici.app_metadata?.provider === "google"
+      || kullanici.app_metadata?.providers?.includes("google")
+      || kullanici.identities?.some((kimlik) => kimlik.provider === "google"));
+
   useEffect(() => {
     durumRef.current = { kod, dilId };
   }, [kod, dilId]);
+
+  useEffect(() => {
+    if (!supabase) return undefined;
+
+    let aktif = true;
+    let sessionVersion = 0;
+    let sessionTimer;
+
+    async function oturumuUygula(session) {
+      const currentVersion = ++sessionVersion;
+      const user = session?.user ?? null;
+      setKullanici(user);
+
+      const googleHesabi = user
+        && (user.app_metadata?.provider === "google"
+          || user.app_metadata?.providers?.includes("google")
+          || user.identities?.some((kimlik) => kimlik.provider === "google"));
+      if (!googleHesabi) {
+        setKayitlar([]);
+        setSinirsizKullanici(false);
+        return;
+      }
+
+      const [itemsResult, unlimitedResult] = await Promise.all([
+        supabase
+          .from("saved_items")
+          .select("id, kind, title, code, language, file_path, created_at")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false }),
+        supabase.rpc("current_user_has_unlimited_saves"),
+      ]);
+
+      if (!aktif || currentVersion !== sessionVersion) return;
+      if (itemsResult.error) {
+        console.error("Kayıtlar yüklenemedi:", itemsResult.error);
+        setCekmeceMesaji("Kayıtlar yüklenemedi.");
+        return;
+      }
+      if (unlimitedResult.error) {
+        console.error("Kullanıcı kayıt yetkisi alınamadı:", unlimitedResult.error);
+        setCekmeceMesaji("Kayıt yetkisi alınamadı. Veritabanı migration'larını kontrol edin.");
+        setSinirsizKullanici(false);
+      } else {
+        setSinirsizKullanici(unlimitedResult.data === true);
+      }
+      setKayitlar(itemsResult.data ?? []);
+    }
+
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (error) {
+        console.error("Oturum alınamadı:", error);
+        setCekmeceMesaji("Oturum bilgisi alınamadı.");
+        return;
+      }
+      void oturumuUygula(data.session);
+    });
+
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      window.clearTimeout(sessionTimer);
+      sessionTimer = window.setTimeout(() => {
+        void oturumuUygula(session);
+      }, 0);
+    });
+
+    return () => {
+      aktif = false;
+      window.clearTimeout(sessionTimer);
+      data.subscription.unsubscribe();
+    };
+  }, []);
+
+  const kayitlariYukle = useCallback(async () => {
+    if (!supabase || !googleKullaniciMi) {
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from("saved_items")
+      .select("id, kind, title, code, language, file_path, created_at")
+      .eq("user_id", kullanici.id)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error("Kayıtlar yüklenemedi:", error);
+      setCekmeceMesaji("Kayıtlar yüklenemedi.");
+      return;
+    }
+    setKayitlar(data ?? []);
+  }, [googleKullaniciMi, kullanici]);
+
+  async function googleIleGir() {
+    if (!supabase) {
+      setCekmeceMesaji("Önce Supabase bağlantı ayarlarını yapmanız gerekiyor.");
+      return;
+    }
+
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: window.location.origin,
+      },
+    });
+    if (error) {
+      console.error("Google giriş hatası:", error);
+      setCekmeceMesaji("Google ile giriş yapılamadı.");
+    }
+  }
+
+  async function cikisYap() {
+    if (!supabase) return;
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      console.error("Çıkış yapılamadı:", error);
+      setCekmeceMesaji("Çıkış yapılamadı.");
+      return;
+    }
+    setKullanici(null);
+    setKayitlar([]);
+    setSinirsizKullanici(false);
+  }
+
+  async function koduKaydet() {
+    if (!supabase || !googleKullaniciMi) {
+      setCekmeceMesaji("Kod kaydetmek için Google ile giriş yapmalısınız.");
+      return;
+    }
+
+    setCekmeceMesaji("Kod kaydediliyor...");
+    const { error } = await supabase
+      .from("saved_items")
+      .insert({
+        user_id: kullanici.id,
+        kind: "code",
+        title: `Kod - ${seciliDil.ad}`,
+        code: kod,
+        language: dilId,
+      });
+
+    if (error) {
+      console.error("Kod kaydedilemedi:", error);
+      setCekmeceMesaji(error.message.includes("saved_items_limit_reached")
+        ? "15 kayıtlık ücretsiz hakkınız doldu."
+        : "Kod kaydedilemedi.");
+      return;
+    }
+
+    setCekmeceMesaji("Kod kaydedildi.");
+    await kayitlariYukle();
+  }
+
+  async function zipYukle(dosya) {
+    if (!supabase || !googleKullaniciMi) {
+      setCekmeceMesaji("ZIP paylaşmak için Google ile giriş yapmalısınız.");
+      return;
+    }
+    if (!dosya.name.toLowerCase().endsWith(".zip")) {
+      setCekmeceMesaji("Yalnızca .zip dosyaları yükleyebilirsiniz.");
+      return;
+    }
+    if (dosya.size > 50 * 1024 * 1024) {
+      setCekmeceMesaji("ZIP dosyası 50 MB sınırını aşamaz.");
+      return;
+    }
+
+    const dosyaYolu = `${kullanici.id}/${crypto.randomUUID()}/${dosya.name.replace(/[^\w.-]/g, "_")}`;
+    setCekmeceMesaji("ZIP yükleniyor...");
+    const { error: yuklemeHatasi } = await supabase.storage
+      .from("shared-zips")
+      .upload(dosyaYolu, dosya, {
+        contentType: "application/zip",
+        upsert: false,
+      });
+
+    if (yuklemeHatasi) {
+      console.error("ZIP yüklenemedi:", yuklemeHatasi);
+      setCekmeceMesaji("ZIP yüklenemedi.");
+      return;
+    }
+
+    const { error: kayitHatasi } = await supabase.from("saved_items").insert({
+      user_id: kullanici.id,
+      kind: "zip",
+      title: dosya.name,
+      file_path: dosyaYolu,
+    });
+
+    if (kayitHatasi) {
+      const { error: silmeHatasi } = await supabase.storage.from("shared-zips").remove([dosyaYolu]);
+      if (silmeHatasi) console.error("Yüklenmiş ZIP temizlenemedi:", silmeHatasi);
+      console.error("ZIP kaydı oluşturulamadı:", kayitHatasi);
+      setCekmeceMesaji(kayitHatasi.message.includes("saved_items_limit_reached")
+        ? "15 kayıtlık ücretsiz hakkınız doldu."
+        : "ZIP kaydı oluşturulamadı.");
+      return;
+    }
+
+    setCekmeceMesaji("ZIP yüklendi ve paylaşılmaya hazır.");
+    await kayitlariYukle();
+  }
+
+  async function zipBaglantisiKopyala(dosyaYolu) {
+    const { data, error } = await supabase.storage
+      .from("shared-zips")
+      .createSignedUrl(dosyaYolu, 60 * 60 * 24 * 7);
+    if (error) {
+      console.error("ZIP paylaşım bağlantısı oluşturulamadı:", error);
+      setCekmeceMesaji("ZIP bağlantısı oluşturulamadı.");
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(data.signedUrl);
+      setCekmeceMesaji("7 gün geçerli ZIP bağlantısı panoya kopyalandı.");
+    } catch (clipboardError) {
+      console.error("ZIP bağlantısı kopyalanamadı:", clipboardError);
+      setCekmeceMesaji("Bağlantı kopyalanamadı. Tarayıcı izinlerini kontrol edin.");
+    }
+  }
+
+  async function kaydiSil(kayit) {
+    if (!window.confirm(`"${kayit.title}" kaydını silmek istiyor musunuz?`)) return;
+
+    const { error } = await supabase.from("saved_items").delete().eq("id", kayit.id);
+    if (error) {
+      console.error("Kayıt silinemedi:", error);
+      setCekmeceMesaji("Kayıt silinemedi.");
+      return;
+    }
+    let zipTemizlemeHatasi = false;
+    if (kayit.file_path) {
+      const { error: dosyaHatasi } = await supabase.storage
+        .from("shared-zips")
+        .remove([kayit.file_path]);
+      if (dosyaHatasi) {
+        console.error("ZIP dosyası depolamadan silinemedi:", dosyaHatasi);
+        zipTemizlemeHatasi = true;
+      }
+    }
+    setCekmeceMesaji(zipTemizlemeHatasi
+      ? "Kayıt silindi fakat ZIP dosyası depolamadan temizlenemedi."
+      : "Kayıt silindi.");
+    await kayitlariYukle();
+  }
+
+  function kaydiEditoraYukle(kayit) {
+    setKod(kayit.code);
+    setDilId(kayit.language);
+    durumRef.current = { kod: kayit.code, dilId: kayit.language };
+    setCekmeceAcik(false);
+  }
 
   const kanalMesajiGonder = useCallback((event, payload) => {
     const kanal = kanalRef.current;
@@ -102,12 +363,19 @@ export default function Home() {
       return;
     }
 
-    setKod(BASLANGIC_KODU);
-    setDilId("javascript");
-    durumRef.current = { kod: BASLANGIC_KODU, dilId: "javascript" };
     setOdaMesaji("Paylaşım odası oluşturuluyor...");
     setOdaRolu("host");
     setPaylasimKodu(kod);
+  }
+
+  async function odaKodunuKopyala() {
+    try {
+      await navigator.clipboard.writeText(paylasimKodu);
+      setOdaMesaji("Oda kodu panoya kopyalandı.");
+    } catch (error) {
+      console.error("Oda kodu kopyalanamadı:", error);
+      setOdaMesaji("Oda kodu kopyalanamadı.");
+    }
   }
 
   function odayaKatil(kod) {
@@ -147,16 +415,132 @@ export default function Home() {
 
   return (
     <main className="app">
-      <Header onKodOlustur={odaOlustur} />
+      <Header
+        kullanici={kullanici}
+        googleKullaniciMi={googleKullaniciMi}
+        onGoogleIleGir={googleIleGir}
+        onCikisYap={cikisYap}
+        onCekmeceAc={() => setCekmeceAcik(true)}
+      />
       <Toolbar
-        kod={kod}
         seciliDilId={dilId}
-        paylasimKodu={paylasimKodu}
-        odaMesaji={odaMesaji}
-        onKodaKatil={odayaKatil}
         onDilDegistir={dilDegistir}
         onKodDegistir={kodDegistir}
       />
+      {cekmeceAcik && (
+        <div className="drawer-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setCekmeceAcik(false);
+        }}>
+          <aside className="share-drawer" aria-label="Paylaşım ve kayıt çekmecesi">
+            <div className="drawer-heading">
+              <div>
+                <h2>Paylaşım çekmecesi</h2>
+                <p>{googleKullaniciMi
+                  ? (sinirsizKullanici ? "Sınırsız kayıt" : `${kayitlar.length}/15 kayıt kullanıldı`)
+                  : "Google ile giriş yaparak kayıtları kullanın"}</p>
+              </div>
+              <button type="button" className="drawer-close" onClick={() => setCekmeceAcik(false)} aria-label="Çekmeceyi kapat">×</button>
+            </div>
+            <div className="drawer-content">
+              <section className="drawer-section">
+                <h3>Kod paylaşma</h3>
+                <p>Mevcut editör kodunuzu canlı paylaşım odasında paylaşın.</p>
+                <button type="button" className="tool-button" onClick={() => {
+                  const harfler = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+                  const bytes = crypto.getRandomValues(new Uint8Array(6));
+                  odaOlustur(Array.from(bytes, (byte) => harfler[byte % harfler.length]).join(""));
+                }}>
+                  Paylaşım odası oluştur
+                </button>
+                {paylasimKodu && (
+                  <div className="drawer-share-code">
+                    <p>Oda kodu: <strong>{paylasimKodu}</strong></p>
+                    <button type="button" className="tool-button" onClick={odaKodunuKopyala}>
+                      Kodu kopyala
+                    </button>
+                  </div>
+                )}
+                {odaMesaji && <p className="code-message" role="status">{odaMesaji}</p>}
+                <div className="drawer-join">
+                  <label htmlFor="drawer-join-code">Oda koduyla katıl</label>
+                  <div>
+                    <input
+                      id="drawer-join-code"
+                      className="join-code-input"
+                      value={girilenOdaKodu}
+                      onChange={(event) => setGirilenOdaKodu(event.target.value.toUpperCase().slice(0, 6))}
+                      placeholder="ABCDEF"
+                      maxLength={6}
+                    />
+                    <button type="button" className="tool-button" onClick={() => odayaKatil(girilenOdaKodu)}>
+                      Katıl
+                    </button>
+                  </div>
+                </div>
+              </section>
+              <section className="drawer-section">
+                <h3>ZIP paylaşma</h3>
+                <p>ZIP dosyası yükleyin; bağlantı 7 gün boyunca paylaşılabilir.</p>
+                {googleKullaniciMi ? (
+                  <>
+                    <label className="zip-upload-button">
+                      ZIP dosyası seç
+                      <input
+                        type="file"
+                        accept=".zip,application/zip,application/x-zip-compressed"
+                        onChange={(event) => {
+                          const dosya = event.target.files?.[0];
+                          if (dosya) zipYukle(dosya);
+                          event.target.value = "";
+                        }}
+                      />
+                    </label>
+                    <span className="zip-limit">En fazla 50 MB</span>
+                  </>
+                ) : (
+                  <p>ZIP paylaşmak için Google ile giriş yapın.</p>
+                )}
+              </section>
+              <section className="drawer-section saved-section">
+                <div className="saved-heading">
+                  <h3>Kaydedilenler</h3>
+                  {googleKullaniciMi && <button type="button" className="tool-button" onClick={koduKaydet}>Kodu kaydet</button>}
+                </div>
+                {googleKullaniciMi ? (
+                  kayitlar.length ? (
+                    <ul className="saved-list">
+                      {kayitlar.map((kayit) => (
+                        <li key={kayit.id} className="saved-item">
+                          <div className="saved-item-info">
+                            <span className="saved-kind">{kayit.kind === "zip" ? "ZIP" : "KOD"}</span>
+                            <strong title={kayit.title}>{kayit.title}</strong>
+                            <small>{new Date(kayit.created_at).toLocaleString("tr-TR")}</small>
+                          </div>
+                          <div className="saved-item-actions">
+                            {kayit.kind === "zip" ? (
+                              <button type="button" className="tool-button" onClick={() => zipBaglantisiKopyala(kayit.file_path)}>
+                                Bağlantıyı kopyala
+                              </button>
+                            ) : (
+                              <button type="button" className="tool-button" onClick={() => kaydiEditoraYukle(kayit)}>
+                                Editöre yükle
+                              </button>
+                            )}
+                            <button type="button" className="tool-button delete-button" onClick={() => kaydiSil(kayit)}>
+                              Sil
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p>Henüz kayıt yok.</p>
+                ) : <p>Kayıtlı kodlarınızı ve ZIP dosyalarınızı görmek için giriş yapın.</p>}
+              </section>
+              {cekmeceMesaji && <p className="drawer-message" role="status">{cekmeceMesaji}</p>}
+            </div>
+          </aside>
+        </div>
+      )}
       <Editor
         kod={kod}
         onKodDegistir={kodDegistir}

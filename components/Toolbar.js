@@ -1,17 +1,11 @@
 "use client";
 import { DILLER } from "../lib/diller";
-import { useState } from "react";
 
 export default function Toolbar({
     seciliDilId,
-    paylasimKodu,
-    odaMesaji,
-    onKodaKatil,
     onDilDegistir,
     onKodDegistir,
 }) {
-    const [girilenKod, setGirilenKod] = useState("");
-
     async function kodukopyala(){
         try {
             const kod = document.getElementById("code-editor")?.value;
@@ -24,12 +18,7 @@ export default function Toolbar({
 
     }
 
-    function kodaKatil() {
-        onKodaKatil(girilenKod);
-    }
-
     function kodutemizle(){
-        const codeEditor = document.getElementById("code-editor");
         const confirmation = window.confirm("Kodu temizlemek istediğinizden emin misiniz?");
         if (!confirmation) {
             return;
@@ -63,31 +52,6 @@ export default function Toolbar({
                 <button type="button" className="tool-button" onClick={kodutemizle}>
                     Temizle
                 </button>
-            </div>
-            <div className="share-code-panel">
-                {paylasimKodu && (
-                    <div className="generated-code">
-                        <span>Paylaşım kodu</span>
-                        <strong>{paylasimKodu}</strong>
-                    </div>
-                )}
-                <div className="join-code">
-                    <label htmlFor="join-code-input">Kodu gir:</label>
-                    <input
-                        id="join-code-input"
-                        className="join-code-input"
-                        value={girilenKod}
-                        onChange={(event) =>
-                            setGirilenKod(event.target.value.toUpperCase().slice(0, 6))
-                        }
-                        placeholder="ABCDEF"
-                        maxLength={6}
-                    />
-                    <button type="button" className="tool-button" onClick={kodaKatil}>
-                        Katıl
-                    </button>
-                </div>
-                {odaMesaji && <div className="code-message" role="status">{odaMesaji}</div>}
             </div>
         </div>
     )
