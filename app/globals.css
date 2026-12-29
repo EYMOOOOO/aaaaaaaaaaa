@@ -490,6 +490,87 @@ button, select {
   font-size: 13px;
 }
 
+.admin-section {
+  align-items: stretch;
+}
+
+.admin-user-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  list-style: none;
+}
+
+.admin-user {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #315c25;
+  border-radius: 6px;
+  background: #202820;
+}
+
+.admin-user-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+
+.admin-user-summary strong {
+  color: #e4eee0;
+  font-size: 13px;
+}
+
+.admin-user-summary span {
+  color: #b7c5b1;
+  font-size: 12px;
+}
+
+.admin-user-summary .is-banned {
+  color: #ff8c8c;
+}
+
+.admin-user-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-user-actions .tool-button {
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.admin-user-actions .tool-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.blocked-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+
+.blocked-page h1 {
+  color: #ff8c8c;
+  font-size: 24px;
+}
+
+.blocked-page p {
+  max-width: 520px;
+  color: #e4eee0;
+  line-height: 1.5;
+}
+
 @media (max-width: 600px) {
   .header {
     gap: 10px;

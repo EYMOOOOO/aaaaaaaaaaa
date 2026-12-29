@@ -3,6 +3,7 @@ import Header from "../components/Header";
 import Toolbar from "../components/Toolbar";
 import Editor from "../components/Editor";
 import Footer from "../components/Footer";
+import AdminPanel from "../components/AdminPanel";
 import { BASLANGIC_KODU, dilBul } from "../lib/diller";
 import { supabase } from "../lib/supabase";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -16,7 +17,10 @@ export default function Home() {
   const [odaMesaji, setOdaMesaji] = useState("");
   const [kullanici, setKullanici] = useState(null);
   const [sinirsizKullanici, setSinirsizKullanici] = useState(false);
+  const [adminKullanici, setAdminKullanici] = useState(false);
+  const [hesapEngelli, setHesapEngelli] = useState(false);
   const [cekmeceAcik, setCekmeceAcik] = useState(false);
+  const [adminPanelAcik, setAdminPanelAcik] = useState(false);
   const [kayitlar, setKayitlar] = useState([]);
   const [cekmeceMesaji, setCekmeceMesaji] = useState("");
   const kanalRef = useRef(null);
@@ -51,24 +55,18 @@ export default function Home() {
       if (!googleHesabi) {
         setKayitlar([]);
         setSinirsizKullanici(false);
+        setAdminKullanici(false);
+        setHesapEngelli(false);
         return;
       }
 
-      const [itemsResult, unlimitedResult] = await Promise.all([
-        supabase
-          .from("saved_items")
-          .select("id, kind, title, code, language, file_path, created_at")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false }),
+      const [unlimitedResult, adminResult, bannedResult] = await Promise.all([
         supabase.rpc("current_user_has_unlimited_saves"),
+        supabase.rpc("current_user_is_admin"),
+        supabase.rpc("current_user_is_app_banned"),
       ]);
 
       if (!aktif || currentVersion !== sessionVersion) return;
-      if (itemsResult.error) {
-        console.error("Kayıtlar yüklenemedi:", itemsResult.error);
-        setCekmeceMesaji("Kayıtlar yüklenemedi.");
-        return;
-      }
       if (unlimitedResult.error) {
         console.error("Kullanıcı kayıt yetkisi alınamadı:", unlimitedResult.error);
         setCekmeceMesaji("Kayıt yetkisi alınamadı. Veritabanı migration'larını kontrol edin.");
@@ -76,7 +74,37 @@ export default function Home() {
       } else {
         setSinirsizKullanici(unlimitedResult.data === true);
       }
-      setKayitlar(itemsResult.data ?? []);
+      if (adminResult.error) {
+        console.error("Admin yetkisi alınamadı:", adminResult.error);
+        setAdminKullanici(false);
+      } else {
+        setAdminKullanici(adminResult.data === true);
+      }
+      if (bannedResult.error) {
+        console.error("Erişim durumu alınamadı:", bannedResult.error);
+        setCekmeceMesaji("Erişim durumu alınamadı. Admin migration'ını kontrol edin.");
+        setHesapEngelli(false);
+        return;
+      }
+      const engelli = bannedResult.data === true;
+      setHesapEngelli(engelli);
+      if (engelli) {
+        setKayitlar([]);
+        return;
+      }
+
+      const { data: items, error: itemsError } = await supabase
+        .from("saved_items")
+        .select("id, kind, title, code, language, file_path, created_at")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+      if (!aktif || currentVersion !== sessionVersion) return;
+      if (itemsError) {
+        console.error("Kayıtlar yüklenemedi:", itemsError);
+        setCekmeceMesaji("Kayıtlar yüklenemedi.");
+        return;
+      }
+      setKayitlar(items ?? []);
     }
 
     supabase.auth.getSession().then(({ data, error }) => {
@@ -150,6 +178,8 @@ export default function Home() {
     setKullanici(null);
     setKayitlar([]);
     setSinirsizKullanici(false);
+    setAdminKullanici(false);
+    setHesapEngelli(false);
   }
 
   async function koduKaydet() {
@@ -413,6 +443,24 @@ export default function Home() {
     });
   }
 
+  if (hesapEngelli) {
+    return (
+      <main className="app">
+        <Header
+          kullanici={kullanici}
+          googleKullaniciMi={googleKullaniciMi}
+          onGoogleIleGir={googleIleGir}
+          onCikisYap={cikisYap}
+          showDrawer={false}
+        />
+        <section className="blocked-page">
+          <h1>Uygulamaya erişiminiz engellendi</h1>
+          <p>Bu hesap için uygulama erişimi kapatılmış. Destek için site yöneticisiyle iletişime geçin.</p>
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="app">
       <Header
@@ -539,6 +587,21 @@ export default function Home() {
                 ) : <p>Kayıtlı kodlarınızı ve ZIP dosyalarınızı görmek için giriş yapın.</p>}
               </section>
               {cekmeceMesaji && <p className="drawer-message" role="status">{cekmeceMesaji}</p>}
+              {adminKullanici && (
+                <section className="drawer-section">
+                  <button
+                    type="button"
+                    className="tool-button"
+                    aria-expanded={adminPanelAcik}
+                    onClick={() => setAdminPanelAcik((acik) => !acik)}
+                  >
+                    {adminPanelAcik ? "Admin panelini kapat" : "Admin paneli"}
+                  </button>
+                </section>
+              )}
+              {adminKullanici && adminPanelAcik && (
+                <AdminPanel currentUserId={kullanici.id} />
+              )}
             </div>
           </aside>
         </div>

@@ -7,6 +7,7 @@ export default function Header({
     onGoogleIleGir,
     onCikisYap,
     onCekmeceAc,
+    showDrawer = true,
 }) {
     return (
         <header className="header">
@@ -29,9 +30,11 @@ export default function Header({
                         Google ile Giriş
                     </button>
                 )}
-                <button className="share-button" type="button" onClick={onCekmeceAc}>
-                    Paylaşım çekmecesi
-                </button>
+                {showDrawer && (
+                    <button className="share-button" type="button" onClick={onCekmeceAc}>
+                        Paylaşım çekmecesi
+                    </button>
+                )}
                 <Link className="about-link" href="/hakkimizda">
                     Hakkımızda
                 </Link>
