@@ -95,7 +95,7 @@ export default function Home() {
 
       const { data: items, error: itemsError } = await supabase
         .from("saved_items")
-        .select("id, kind, title, code, language, file_path, created_at")
+        .select("id, kind, title, code, language, file_path, share_code, created_at")
         .eq("user_id", user.id)
         .order("created_at", { ascending: false });
       if (!aktif || currentVersion !== sessionVersion) return;
@@ -137,7 +137,7 @@ export default function Home() {
 
     const { data, error } = await supabase
       .from("saved_items")
-      .select("id, kind, title, code, language, file_path, created_at")
+      .select("id, kind, title, code, language, file_path, share_code, created_at")
       .eq("user_id", kullanici.id)
       .order("created_at", { ascending: false });
 
@@ -208,6 +208,38 @@ export default function Home() {
     }
 
     setCekmeceMesaji("Kod kaydedildi.");
+    await kayitlariYukle();
+  }
+
+  async function paylasimKodunuKaydet() {
+    if (!supabase || !googleKullaniciMi || !paylasimKodu) {
+      setCekmeceMesaji("Önce Google ile giriş yapıp bir paylaşım odası oluşturun.");
+      return;
+    }
+
+    setCekmeceMesaji("Paylaşım kodu ve kod kaydediliyor...");
+    const { error } = await supabase.from("saved_items").insert({
+      user_id: kullanici.id,
+      kind: "code",
+      title: `Paylaşım odası - ${paylasimKodu}`,
+      code: durumRef.current.kod,
+      language: durumRef.current.dilId,
+      share_code: paylasimKodu,
+    });
+
+    if (error) {
+      console.error("Paylaşım kodu kaydedilemedi:", error);
+      if (error.message.includes("saved_room_limit_reached")) {
+        setCekmeceMesaji("Paylaşım odası kayıt hakkınız doldu. Sınırsız hesaplar sınırsız oda kaydedebilir.");
+      } else if (error.message.includes("saved_items_limit_reached")) {
+        setCekmeceMesaji("15 kayıtlık hakkınız doldu.");
+      } else {
+        setCekmeceMesaji("Paylaşım kodu kaydedilemedi.");
+      }
+      return;
+    }
+
+    setCekmeceMesaji("Paylaşım kodu ve kod birlikte kaydedildi.");
     await kayitlariYukle();
   }
 
@@ -309,6 +341,16 @@ export default function Home() {
     setKod(kayit.code);
     setDilId(kayit.language);
     durumRef.current = { kod: kayit.code, dilId: kayit.language };
+    setCekmeceAcik(false);
+  }
+
+  function kaydedilmisOdayiAc(kayit) {
+    setKod(kayit.code);
+    setDilId(kayit.language);
+    durumRef.current = { kod: kayit.code, dilId: kayit.language };
+    setOdaRolu("host");
+    setPaylasimKodu(kayit.share_code);
+    setOdaMesaji("Kaydedilmiş paylaşım odası açılıyor...");
     setCekmeceAcik(false);
   }
 
@@ -484,7 +526,9 @@ export default function Home() {
               <div>
                 <h2>Paylaşım çekmecesi</h2>
                 <p>{googleKullaniciMi
-                  ? (sinirsizKullanici ? "Sınırsız kayıt" : `${kayitlar.length}/15 kayıt kullanıldı`)
+                  ? (sinirsizKullanici
+                    ? "Sınırsız kayıt"
+                    : `${kayitlar.filter((kayit) => !kayit.share_code).length}/15 kayıt · ${kayitlar.filter((kayit) => kayit.share_code).length}/1 oda kaydı`)
                   : "Google ile giriş yaparak kayıtları kullanın"}</p>
               </div>
               <button type="button" className="drawer-close" onClick={() => setCekmeceAcik(false)} aria-label="Çekmeceyi kapat">×</button>
@@ -506,6 +550,11 @@ export default function Home() {
                     <button type="button" className="tool-button" onClick={odaKodunuKopyala}>
                       Kodu kopyala
                     </button>
+                    {googleKullaniciMi && odaRolu === "host" && (
+                      <button type="button" className="tool-button" onClick={paylasimKodunuKaydet}>
+                        Oda + kodu kaydet
+                      </button>
+                    )}
                   </div>
                 )}
                 {odaMesaji && <p className="code-message" role="status">{odaMesaji}</p>}
@@ -564,6 +613,7 @@ export default function Home() {
                           <div className="saved-item-info">
                             <span className="saved-kind">{kayit.kind === "zip" ? "ZIP" : "KOD"}</span>
                             <strong title={kayit.title}>{kayit.title}</strong>
+                            {kayit.share_code && <small>Paylaşım kodu: {kayit.share_code}</small>}
                             <small>{new Date(kayit.created_at).toLocaleString("tr-TR")}</small>
                           </div>
                           <div className="saved-item-actions">
@@ -572,8 +622,14 @@ export default function Home() {
                                 Bağlantıyı kopyala
                               </button>
                             ) : (
-                              <button type="button" className="tool-button" onClick={() => kaydiEditoraYukle(kayit)}>
-                                Editöre yükle
+                              <button
+                                type="button"
+                                className="tool-button"
+                                onClick={() => kayit.share_code
+                                  ? kaydedilmisOdayiAc(kayit)
+                                  : kaydiEditoraYukle(kayit)}
+                              >
+                                {kayit.share_code ? "Odayı aç" : "Editöre yükle"}
                               </button>
                             )}
                             <button type="button" className="tool-button delete-button" onClick={() => kaydiSil(kayit)}>
