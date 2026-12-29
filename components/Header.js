@@ -35,6 +35,9 @@ export default function Header({
                 <Link className="about-link" href="/hakkimizda">
                     Hakkımızda
                 </Link>
+                <Link className="about-link" href="/gizlilik">
+                    Gizlilik
+                </Link>
             </nav>
         </header>
     )
