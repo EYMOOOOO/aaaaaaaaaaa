@@ -190,8 +190,8 @@ export default function Home() {
       setCekmeceMesaji("Yalnızca .zip dosyaları yükleyebilirsiniz.");
       return;
     }
-    if (dosya.size > 50 * 1024 * 1024) {
-      setCekmeceMesaji("ZIP dosyası 50 MB sınırını aşamaz.");
+    if (!sinirsizKullanici && dosya.size > 1024 ** 3) {
+      setCekmeceMesaji("ZIP dosyası 1 GB sınırını aşamaz.");
       return;
     }
 
@@ -495,7 +495,9 @@ export default function Home() {
                         }}
                       />
                     </label>
-                    <span className="zip-limit">En fazla 50 MB</span>
+                    <span className="zip-limit">
+                      {sinirsizKullanici ? "Dosya boyutu sınırı yok" : "En fazla 1 GB"}
+                    </span>
                   </>
                 ) : (
                   <p>ZIP paylaşmak için Google ile giriş yapın.</p>
